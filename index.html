@@ -3188,16 +3188,16 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
       div.dataset.value = String(item.value);
       div.addEventListener('click', () => {
         const key = colEl.dataset.wheel;
+        app.wheelIgnoreScroll = true;
+        clearTimeout(app.wheelTimers.get(colEl.id));
+        app.wheelTimers.delete(colEl.id);
         [...colEl.children].forEach((c, i) => c.classList.toggle('active', i === idx));
         applyWheelValue(key, item.value);
-        if (key === 'month' || key === 'year') {
-          app.wheelIgnoreScroll = true;
-          rebuildDayWheel(app.wheel.day);
-          setTimeout(() => { app.wheelIgnoreScroll = false; }, 60);
-        }
+        colEl.scrollTop = idx * WHEEL_ITEM_HEIGHT;
+        if (key === 'month' || key === 'year') rebuildDayWheel(app.wheel.day);
         updateWheelSummaryBanner();
         runLiveConflictCheck();
-        colEl.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+        setTimeout(() => { app.wheelIgnoreScroll = false; }, 80);
       });
       colEl.appendChild(div);
     });
@@ -3206,7 +3206,8 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
     const children = [...colEl.children];
     const idx = Math.max(0, children.findIndex((c) => c.dataset.value === String(value)));
     children.forEach((c, i) => c.classList.toggle('active', i === idx));
-    colEl.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: smooth ? 'smooth' : 'auto' });
+    if (smooth) colEl.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+    else colEl.scrollTop = idx * WHEEL_ITEM_HEIGHT;
   }
   function rebuildDayWheel(keepDay) {
     const dayEl = document.getElementById('wheelDay');
@@ -3218,10 +3219,13 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
   }
   function updateWheelSummaryBanner() {
     const target = getSelectedDateObj();
+    const endTarget = new Date(target.getTime() + app.modalDurationMin * 60_000);
     const summary = formatFullArabicDaySummary(target, new Date());
     document.getElementById('wheelSummaryBanner').classList.toggle('is-past', summary.isPast);
+    const startTxt = target.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+    const endTxt = endTarget.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
     document.getElementById('wheelSummaryDate').textContent =
-      summary.weekdayAndDate + ' • ' + target.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+      summary.weekdayAndDate + ' • ' + startTxt + ' – ' + endTxt;
     document.getElementById('wheelRelativeBadge').textContent = summary.relativeBadge;
   }
   function setWheelValues(dateObj, smooth = false) {
@@ -3229,6 +3233,8 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
     const { hour12, period } = to12Hour(dateObj.getHours());
     const min = dateObj.getMinutes();
     app.wheelIgnoreScroll = true;
+    for (const t of app.wheelTimers.values()) clearTimeout(t);
+    app.wheelTimers.clear();
     app.wheel = { year: y, month: m, day: d, hour12, minute: min, period };
 
     const yearEl = document.getElementById('wheelYear');
@@ -3967,14 +3973,14 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
       const s = suggestions.forSelected;
       const b = el('button', 'suggest-btn', 'للمختارين: ' + formatTime(s.startIso));
       b.type = 'button';
-      b.addEventListener('click', () => { setWheelValues(new Date(s.startMs), true); runLiveConflictCheck(); });
+      b.addEventListener('click', () => { setWheelValues(new Date(s.startMs), false); runLiveConflictCheck(); });
       sugRow.appendChild(b);
     }
     if (suggestions.forAllTeam) {
       const s = suggestions.forAllTeam;
       const b = el('button', 'suggest-btn', 'للجميع: ' + formatDayHeader(s.startIso) + ' ' + formatTime(s.startIso));
       b.type = 'button';
-      b.addEventListener('click', () => { setWheelValues(new Date(s.startMs), true); runLiveConflictCheck(); });
+      b.addEventListener('click', () => { setWheelValues(new Date(s.startMs), false); runLiveConflictCheck(); });
       sugRow.appendChild(b);
     }
     if (sugRow.children.length > 0) box.appendChild(sugRow);
@@ -4082,6 +4088,7 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
       chip.addEventListener('click', () => {
         app.modalDurationMin = Number(chip.dataset.min);
         document.querySelectorAll('#durationChips .chip').forEach((c) => c.classList.toggle('active', c === chip));
+        updateWheelSummaryBanner();
         runLiveConflictCheck();
       });
     });
