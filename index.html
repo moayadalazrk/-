@@ -2098,7 +2098,7 @@ input[type="color"] {
               <div class="wheel-tray wheel-tray-compact wheel-tray-time">
                 <div class="wheel-highlight"></div>
                 <div class="wheel-col-wrap"><div id="wheelMinute" class="wheel-col wheel-col-compact" data-wheel="minute"></div></div>
-                <div class="wheel-col-wrap"><div id="wheelHour" class="wheel-col wheel-col-compact" data-wheel="hour"></div></div>
+                <div class="wheel-col-wrap"><div id="wheelHour" class="wheel-col wheel-col-compact" data-wheel="hour12"></div></div>
                 <div class="wheel-col-wrap"><div id="wheelPeriod" class="wheel-col wheel-col-compact" data-wheel="period"></div></div>
               </div>
             </div>
@@ -3176,12 +3176,29 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
     const d = getSelectedDateObj();
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
   }
+  function applyWheelValue(key, raw) {
+    if (key === 'period') app.wheel.period = raw;
+    else if (key === 'hour' || key === 'hour12') app.wheel.hour12 = Number(raw);
+    else app.wheel[key] = Number(raw);
+  }
   function populateWheelColumn(colEl, items, selectedValue) {
     colEl.textContent = '';
     items.forEach((item, idx) => {
       const div = el('div', 'wheel-item' + (item.value === selectedValue ? ' active' : ''), item.label);
       div.dataset.value = String(item.value);
-      div.addEventListener('click', () => colEl.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' }));
+      div.addEventListener('click', () => {
+        const key = colEl.dataset.wheel;
+        [...colEl.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+        applyWheelValue(key, item.value);
+        if (key === 'month' || key === 'year') {
+          app.wheelIgnoreScroll = true;
+          rebuildDayWheel(app.wheel.day);
+          setTimeout(() => { app.wheelIgnoreScroll = false; }, 60);
+        }
+        updateWheelSummaryBanner();
+        runLiveConflictCheck();
+        colEl.scrollTo({ top: idx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+      });
       colEl.appendChild(div);
     });
   }
@@ -3252,13 +3269,18 @@ function expandOccurrences(startIso, endIso, freq = 'none', count = 1, untilDate
         const key = colEl.dataset.wheel;
         const idx = Math.min(Math.max(0, Math.round(colEl.scrollTop / WHEEL_ITEM_HEIGHT)), Math.max(0, colEl.children.length - 1));
         [...colEl.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+        const liveEl = colEl.children[idx];
+        if (liveEl) {
+          applyWheelValue(key, liveEl.dataset.value);
+          updateWheelSummaryBanner();
+        }
         clearTimeout(app.wheelTimers.get(id));
         app.wheelTimers.set(id, setTimeout(() => {
-          const pickedEl = colEl.children[idx];
+          const settledIdx = Math.min(Math.max(0, Math.round(colEl.scrollTop / WHEEL_ITEM_HEIGHT)), Math.max(0, colEl.children.length - 1));
+          const pickedEl = colEl.children[settledIdx];
           if (!pickedEl) return;
-          const raw = pickedEl.dataset.value;
-          if (key === 'period') app.wheel.period = raw;
-          else app.wheel[key] = Number(raw);
+          [...colEl.children].forEach((c, i) => c.classList.toggle('active', i === settledIdx));
+          applyWheelValue(key, pickedEl.dataset.value);
           if (key === 'month' || key === 'year') {
             app.wheelIgnoreScroll = true;
             rebuildDayWheel(app.wheel.day);
